@@ -599,12 +599,13 @@ impl<D: DataSource> Presenter<D> {
         self.requests.packages.set(table, agent, development);
         // Said with no package composed too: a substitute's per-target answer
         // is this target's, not that of the OS the binary was built on.
-        let target = if cfg!(target_os = "windows") {
-            "windows"
-        } else {
-            "linux"
-        };
-        self.say_target(target);
+        if self.requests.target.is_none() {
+            self.say_target(if cfg!(target_os = "windows") {
+                "windows"
+            } else {
+                "linux"
+            });
+        }
         if self.requests.packages.is_empty() {
             return;
         }
@@ -627,6 +628,24 @@ impl<D: DataSource> Presenter<D> {
     pub(crate) fn say_target(&mut self, target: &'static str) {
         self.requests.target = Some(target);
         self.host.runner_mut().set_module_target(target);
+    }
+
+    /// The extensions the Android APK carries (LLP 1133.001 D5). Under the
+    /// agent, only `--bind` names answer as in production (LLP 1124 D7).
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn bind_android_extensions(&mut self, names: &str) {
+        #[cfg(target_os = "android")]
+        let under_agent = crate::canvas::jni::jni_extensions::under_agent;
+        #[cfg(not(target_os = "android"))]
+        let under_agent = |_: &str| false;
+        let (under, real): (Vec<String>, Vec<String>) = names
+            .lines()
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .partition(|name| under_agent(name));
+        self.say_target("android");
+        self.bind_modules(real, under);
+        self.bind_pictures();
     }
 
     /// The extensions this host's implementations answer: `real` as in

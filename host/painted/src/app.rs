@@ -258,6 +258,9 @@ impl Default for Services {
 pub struct Config {
     /// Constructors selected by the shell before it starts the presenter.
     pub services: Services,
+    /// The Android reader's extension names, available before its first request.
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) android_extensions: Option<String>,
     /// Viewport preferences the carrier read before boot (LLP 1039 D10).
     pub preferences: Option<exact_runner::Preferences>,
     /// What `exactPage()` says from the first settlement of the plan a boot
@@ -537,6 +540,8 @@ impl Config {
                 .map_or_else(|| ("/".into(), false), |loc| (loc, true));
         Config {
             services,
+            #[cfg(any(target_os = "android", test))]
+            android_extensions: None,
             preferences: None,
             page: None,
             content_region: None,
@@ -807,6 +812,8 @@ pub(crate) fn boot_presenter_with_painter<D: DataSource + Default>(
         }),
         place: Some(place.clone()),
         external_launch: config.launch_external && cold_share.is_none(),
+        #[cfg(any(target_os = "android", test))]
+        module_target: config.android_extensions.as_ref().map(|_| "android"),
         ..cold_share.map_or(exact_runner::time::Launch::NONE, |(_, launch)| launch)
     };
     let (dev_url, dev_said) = (config.dev_url.clone(), config.dev_said.clone());
@@ -898,6 +905,8 @@ pub(crate) fn boot_presenter_with_painter<D: DataSource + Default>(
                     config.content_region,
                     painter,
                     config.services,
+                    #[cfg(any(target_os = "android", test))]
+                    config.android_extensions.as_deref(),
                 )
             })
         });
@@ -951,6 +960,8 @@ pub(crate) fn boot_presenter_with_painter<D: DataSource + Default>(
                     config.content_region,
                     painter,
                     config.services,
+                    #[cfg(any(target_os = "android", test))]
+                    config.android_extensions.as_deref(),
                 )
             })
             .map(|v| delivered(v, updates, None))

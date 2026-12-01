@@ -59,6 +59,8 @@ impl<D: DataSource + Default> CanvasHost<D> {
             colors.roles.tell();
         }
         let mut config = crate::app::Config::from_env_static(plan, compat);
+        config.android_extensions =
+            Some(crate::canvas::jni::jni_extensions::take_bound().unwrap_or_default());
         config.preferences = device::configured().map(|d| exact_runner::Preferences {
             orientation: d.orientation,
             screen_reader: if config.agent {
@@ -107,9 +109,6 @@ impl<D: DataSource + Default> CanvasHost<D> {
         if let Some(e) = device::configured().and_then(|d| p.set_device(&d)) {
             eprintln!("exact: device: {e}");
         }
-        // The reader takes what the presenter asks of the platform (D5),
-        // and makes the top layer's windows (D10) and the bars (D11).
-        p.serve_requests();
         p.serve_frame_partitions(super::frame_partitions::kept);
         surface::serve(&mut p);
         if let Some(colors) = &palette {

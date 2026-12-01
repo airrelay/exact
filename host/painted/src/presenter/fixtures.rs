@@ -48,6 +48,7 @@ impl<D: DataSource> Presenter<D> {
             "/",
             region,
             crate::app::Services::default(),
+            None,
         )?;
         p.measure();
         Ok((p, error))

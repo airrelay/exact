@@ -33,6 +33,8 @@ impl<D: DataSource> Presenter<D> {
             "/",
             Some(region),
             crate::app::Services::default(),
+            #[cfg(any(target_os = "android", test))]
+            None,
         )?;
         presenter.measure(); // LLP 1079 D1
         Ok((presenter, error))

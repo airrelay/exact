@@ -517,46 +517,6 @@ fn console_line(method: exact_runner::Console, line: &str) {
     }
 }
 impl<D: DataSource> Presenter<D> {
-    /// Boot from entry zero or one selected generation. The selected asset
-    /// roster is complete: absent names cannot fall through to `root`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn boot_selected(
-        plan: PlanBytes<'_>,
-        data: D,
-        viewport: (f32, f32),
-        scale: f32,
-        root: PathBuf,
-        selected: Option<AssetResolver>,
-        (compat, delivery): (&str, exact_runner::Delivery),
-        launch: &str,
-        region: Option<crate::content_region::ContentRegionRegistration>,
-        painter: PainterBoot,
-        services: crate::app::Services,
-    ) -> Result<(Presenter<D>, Option<String>), HostError> {
-        let assets = match selected {
-            Some(set) => Assets::selected(root, set),
-            None => Assets::embedded(root),
-        };
-        crate::executor::configure_user_agent_from_compat(compat);
-        let (mut presenter, error) = Self::boot_with_assets(
-            plan,
-            data,
-            viewport,
-            scale,
-            assets,
-            painter,
-            TextEngine::shared_for_assets,
-            Some(delivery),
-            launch,
-            region,
-            services,
-        )?;
-        presenter.compat = compat.to_string();
-        presenter.host.incoming_links = crate::app::IncomingLinks::from_compat(compat);
-        presenter.measure();
-        Ok((presenter, error))
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn boot_with_assets(
         plan: PlanBytes<'_>,
@@ -570,6 +530,7 @@ impl<D: DataSource> Presenter<D> {
         launch: &str,
         region: Option<crate::content_region::ContentRegionRegistration>,
         services: crate::app::Services,
+        #[cfg(any(target_os = "android", test))] android_extensions: Option<&str>,
     ) -> Result<(Presenter<D>, Option<String>), HostError> {
         let choice = painter.choice;
         if region.is_some() && choice != PainterChoice::Cpu {
@@ -814,6 +775,11 @@ impl<D: DataSource> Presenter<D> {
             hatches: Default::default(),
             frame_partitions: None,
         };
+        #[cfg(any(target_os = "android", test))]
+        if let Some(names) = android_extensions {
+            p.serve_requests();
+            p.bind_android_extensions(names);
+        }
         p.read_ranges();
         p.set_system_scheme(false);
         // The scheme the app chose at an earlier launch, in the first frame

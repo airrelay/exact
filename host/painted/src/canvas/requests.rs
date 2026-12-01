@@ -349,23 +349,9 @@ impl<D: DataSource + Default> CanvasHost<D> {
         self.force = true;
     }
 
-    /// The extensions the APK carries (`exact.app.ExactExtensions`, LLP
-    /// 1133.001 D5), one a line: they answer their names from now on,
-    /// outside the agent; under it, those `EXACT_AGENT_BIND` names
-    /// (`--bind`) as in production, and the rest told they run under the
-    /// agent, which answer only an interface that is its own substitute
-    /// (LLP 1124 D7, LLP 1133.006 D8).
+    /// The extensions the APK carries, rebound after the Android reader is made again.
     pub fn bind_extensions(&mut self, names: &str) {
-        let under_agent = crate::canvas::jni::jni_extensions::under_agent;
-        let (under, real): (Vec<String>, Vec<String>) = (names.lines())
-            .filter(|n| !n.is_empty())
-            .map(str::to_owned)
-            .partition(|n| under_agent(n));
-        // An interface's `owned` and `images.owned` are by target (LLP
-        // 1133.019 D11 item 4).
-        self.p.say_target("android");
-        self.p.bind_modules(real, under);
-        self.p.bind_pictures();
+        self.p.bind_android_extensions(names);
     }
 
     /// A package's picture for request `id` (`Native.picture`): its pixels,

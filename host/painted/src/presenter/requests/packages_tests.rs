@@ -727,6 +727,111 @@ fn a_replaced_runner_reaches_the_packages_as_the_last_did() {
 }
 
 #[test]
+fn android_first_data_request_reaches_the_apk_extension() {
+    use exact_runner::{Answer, DataError, Outcome, Store, Value};
+
+    #[derive(Default)]
+    struct ColdRead(usize);
+    impl DataSource for ColdRead {
+        fn query(&mut self, source: &str, _: &[Value]) -> Result<Value, DataError> {
+            Err(DataError::UnknownSource(source.into()))
+        }
+
+        fn answer(
+            &mut self,
+            _: &mut Store,
+            source: &str,
+            _: &[Value],
+        ) -> Result<Answer, DataError> {
+            assert_eq!(source, "startupOwner");
+            Ok(Answer::Later(exact_runner::Request::native(
+                br#"{"extension":"cold-reader","send":"read","args":{}}"#.to_vec(),
+            )))
+        }
+
+        fn parse(
+            &mut self,
+            _: &mut Store,
+            _: &str,
+            _: &[Value],
+            outcome: Outcome,
+        ) -> Result<Answer, DataError> {
+            let Outcome::Response(reply) = outcome else {
+                panic!("expected the Android reader's reply");
+            };
+            assert_eq!(reply.status, 200);
+            assert_eq!(
+                serde_json::from_slice::<Json>(&reply.body).unwrap(),
+                json!("from reader")
+            );
+            self.0 += 1;
+            Ok(Value::str("from reader").into())
+        }
+    }
+
+    let plan = crate::test_plan("component App\n  resource first = startupOwner() as shape string\n  view\n    text first\n");
+    let mut plan =
+        exact_plan::builder::PlanBuilder::from_plan(exact_plan::Plan::decode(&plan).unwrap());
+    let string = plan.primitive(exact_plan::TypeKind::String);
+    let source = plan.source("moduleColdRead", &[], string);
+    plan.module(
+        source,
+        ("cold-reader", "@fixture/cold-reader"),
+        "read",
+        true,
+        false,
+        "never",
+        "",
+        r#"{"implementationTargets":["android"]}"#,
+    );
+    let mut config = crate::app::Config::from_bake::<false>(
+        &plan.finish().unwrap().encode(),
+        "{}",
+        crate::app::Services::with_local_images(crate::executor::Executor::local),
+    );
+    config.android_extensions = Some("cold-reader".into());
+    let (mut presenter, layout_error) = crate::app::boot_presenter_with_painter::<ColdRead>(
+        &mut config,
+        (400., 800.),
+        PainterBoot::cpu(),
+    )
+    .unwrap();
+    assert!(layout_error.is_none(), "{layout_error:?}");
+    assert_eq!(presenter.requests.target, Some("android"));
+
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    loop {
+        presenter.modules_in();
+        let request_id = presenter.requests.queued.iter().find_map(|(id, request)| {
+            let super::Request::Module(body) = request else {
+                return None;
+            };
+            let body = serde_json::from_str::<Json>(body).unwrap();
+            (body["extension"] == "cold-reader" && body["send"] == "read").then_some(*id)
+        });
+        if let Some(id) = request_id {
+            assert!(presenter.answer_request(id, Some(r#""from reader""#)));
+            break;
+        }
+        presenter.pump(presenter.host().now());
+        assert!(
+            std::time::Instant::now() < limit,
+            "the reader did not receive the boot request"
+        );
+        std::thread::yield_now();
+    }
+    while presenter.host_mut().runner_mut().data().0 == 0 {
+        presenter.pump(presenter.host().now());
+        assert!(
+            std::time::Instant::now() < limit,
+            "the boot request did not settle"
+        );
+        std::thread::yield_now();
+    }
+    assert_eq!(presenter.host_mut().runner_mut().data().0, 1);
+}
+
+#[test]
 fn android_identity_admission_can_read_a_bound_package_with_or_without_an_app_module() {
     for app in [false, true] {
         let slot = exact_runner::Native::default();
