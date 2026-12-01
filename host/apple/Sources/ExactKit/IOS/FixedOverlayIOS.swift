@@ -12,16 +12,32 @@ package final class FixedHolder: UIView {
         let order: UInt64
         init(_ view: NodeView, order: UInt64) { (self.view, self.order) = (view, order) }
     }
-    var entries: [Entry] = []
+    var entries: [Entry] = [] {
+        didSet {
+            #if os(tvOS)
+            if isHidden != entries.isEmpty { isHidden = entries.isEmpty }
+            #endif
+        }
+    }
 
     package override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        #if os(tvOS)
+        // An empty viewport holder still covers the document in the focus engine.
+        isHidden = true
+        #endif
     }
 
     @available(*, unavailable)
     package required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    #if os(tvOS)
+    // Only the painted fixed children should occlude underlying controls.
+    @available(tvOS 18.0, *)
+    package override var isTransparentFocusItem: Bool { true }
+    #endif
 
     package override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard !isHidden, isUserInteractionEnabled, self.point(inside: point, with: event) else { return nil }

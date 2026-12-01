@@ -20,7 +20,30 @@ package final class DocumentMount: UIView {
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
     }
-    #if !os(tvOS)
+    #if os(tvOS)
+    package override init(frame: CGRect) {
+        super.init(frame: frame)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    package required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    package override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        isHidden = false
+    }
+
+    package override func willRemoveSubview(_ subview: UIView) {
+        super.willRemoveSubview(subview)
+        if subviews.count == 1 { isHidden = true }
+    }
+
+    // Only the mounted content participates in focus. The pass-through
+    // mount covers the viewport even when it has no visual content.
+    @available(tvOS 18.0, *)
+    package override var isTransparentFocusItem: Bool { true }
+    #else
     package override func focusItems(in rect: CGRect) -> [any UIFocusItem] { FocusSearch.items(self, in: rect) }
     #endif
 }
