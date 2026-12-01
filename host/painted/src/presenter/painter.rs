@@ -752,7 +752,52 @@ impl<D: DataSource> Presenter<D> {
             "/",
             None,
             crate::app::Services::default(),
+            #[cfg(any(target_os = "android", test))]
+            None,
         )?;
+        presenter.measure();
+        Ok((presenter, error))
+    }
+
+    /// Boot from entry zero or one selected generation. The selected asset
+    /// roster is complete: absent names cannot fall through to `root`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn boot_selected(
+        plan: PlanBytes<'_>,
+        data: D,
+        viewport: (f32, f32),
+        scale: f32,
+        root: PathBuf,
+        selected: Option<AssetResolver>,
+        (compat, delivery): (&str, exact_runner::Delivery),
+        launch: &str,
+        region: Option<crate::content_region::ContentRegionRegistration>,
+        painter: PainterBoot,
+        services: crate::app::Services,
+        #[cfg(any(target_os = "android", test))] android_extensions: Option<&str>,
+    ) -> Result<(Presenter<D>, Option<String>), HostError> {
+        let assets = match selected {
+            Some(set) => Assets::selected(root, set),
+            None => Assets::embedded(root),
+        };
+        crate::executor::configure_user_agent_from_compat(compat);
+        let (mut presenter, error) = Self::boot_with_assets(
+            plan,
+            data,
+            viewport,
+            scale,
+            assets,
+            painter,
+            TextEngine::shared_for_assets,
+            Some(delivery),
+            launch,
+            region,
+            services,
+            #[cfg(any(target_os = "android", test))]
+            android_extensions,
+        )?;
+        presenter.compat = compat.to_string();
+        presenter.host.incoming_links = crate::app::IncomingLinks::from_compat(compat);
         presenter.measure();
         Ok((presenter, error))
     }
@@ -991,6 +1036,7 @@ mod tests {
     fn fixture_config(plan: Vec<u8>) -> crate::app::Config {
         crate::app::Config {
             preferences: None,
+            android_extensions: None,
             page: None,
             output_rotation: Default::default(),
             #[cfg(target_os = "macos")]
@@ -1042,6 +1088,7 @@ mod tests {
             None,
             PainterBoot::new(PainterChoice::Gpu, open),
             crate::app::Services::default(),
+            None,
         )
     }
 

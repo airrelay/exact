@@ -4,11 +4,10 @@
 //! extension's call itself comes the other way, as a request (kind 11,
 //! `presenter/requests.rs`), and its reply as that request's answer.
 
-/// The names the activity bound before a host ran (it binds as it is made):
-/// the host's next turn binds them (`CanvasHost::requests`).
+/// The reader's names, taken before cold dispatch or on a running host's next turn.
 static PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-/// Keep `names` for the host's next turn.
+/// Keep `names` until the host takes them.
 pub fn bind_later(names: String) {
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(names);
 }
@@ -468,7 +467,7 @@ macro_rules! canvas_jni_extensions {
             with(|h| h.picture_changed(&source, revoked == JNI_TRUE));
         }
 
-        /// The extensions the APK carries, one a line, bound at the host's next turn.
+        /// The extensions the APK carries, one a line, ready for dispatch.
         #[no_mangle]
         pub unsafe extern "system" fn Java_dev_exact_canvas_Native_bindExtensions(
             env: *mut JNIEnv,
