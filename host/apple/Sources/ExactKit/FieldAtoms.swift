@@ -85,11 +85,20 @@ extension TextArea {
         #endif
     }
 
+    fileprivate var allowsTaskEditing: Bool {
+        #if os(tvOS)
+        // tvOS text views remain read-only while exposing task state.
+        return false
+        #else
+        return isEditable
+        #endif
+    }
+
     /// Toggle the task checkbox at `range` via the Markdown editor's undoable
     /// `toggleTask` path, emitting standard `input` without stealing focus (#2418).
     @discardableResult
     package func toggleTask(_ range: NSRange) -> Bool {
-        guard let owner, !owner.disabled, !owner.inert, isEditable else { return false }
+        guard let owner, !owner.disabled, !owner.inert, allowsTaskEditing else { return false }
         return owner.toggleMarkupTask(at: range)
     }
 
@@ -497,7 +506,7 @@ extension TextArea {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let field, let owner = field.owner, !owner.disabled, !owner.inert else { return false }
             let pt = g.location(in: field)
-            return (field.isSelectable && field.atom(at: pt) != nil) || (field.isEditable && field.task(at: pt) != nil)
+            return (field.isSelectable && field.atom(at: pt) != nil) || (field.allowsTaskEditing && field.task(at: pt) != nil)
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
         @objc func tapped(_ g: UITapGestureRecognizer) {
@@ -514,7 +523,7 @@ extension TextArea {
                 }
                 return
             }
-            if field.isEditable, let hit = field.task(at: pt) {
+            if field.allowsTaskEditing, let hit = field.task(at: pt) {
                 _ = ExactSession.personAct(at: field) { field.toggleTask(hit.range) }
             }
         }
@@ -595,7 +604,7 @@ package final class TaskElement: UIAccessibilityElement {
     private func updateAccessibility() {
         accessibilityLabel = task.spokenName
         accessibilityValue = task.checked ? "1" : "0"
-        let enabled = field.map { $0.isEditable && $0.owner?.disabled != true } ?? false
+        let enabled = field.map { $0.allowsTaskEditing && $0.owner?.disabled != true } ?? false
         accessibilityTraits = enabled ? [.button, .toggleButton] : [.button, .toggleButton, .notEnabled]
     }
     package override var accessibilityFrame: CGRect {
