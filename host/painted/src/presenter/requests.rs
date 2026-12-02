@@ -127,6 +127,8 @@ pub enum Request {
     Assets(String),
     /// A desktop file dialog, taken as a typed request by the window host.
     FileDialog(super::file_dialog::FileDialog),
+    /// Android’s create-document picker: suggested name and whether the source is text.
+    SaveFile(String, bool),
     /// The active `head` title. With no title, the activity uses its label.
     WindowTitle(Option<String>),
     /// A node's drag out of the app (LLP 1094.000 D7): the reader starts the
@@ -196,6 +198,7 @@ impl Request {
             Request::Activity(_) => 24,
             Request::VideoPictureInPicture(_) => 25,
             Request::ShowFile(_) => 26,
+            Request::SaveFile(..) => 27,
         }
     }
 }
@@ -280,6 +283,7 @@ pub(super) enum Waiting {
     /// shell's copies, but never deliver them to the new input.
     Files(Option<ViewId>),
     FileDialog(super::file_dialog::Waiting),
+    SaveFile(ViewId, Option<super::file_dialog::Export>),
     Export(Option<ViewId>),
 }
 
@@ -437,6 +441,10 @@ fn encode(id: u32, request: &Request, out: &mut Vec<i32>) {
             }
         }
         Request::FileDialog(dialog) => string(out, &dialog.picker.summary()),
+        Request::SaveFile(name, text) => {
+            out.push(i32::from(*text));
+            string(out, name);
+        }
         Request::WindowTitle(title) => {
             if let Some(title) = title {
                 string(out, title);
@@ -1174,6 +1182,9 @@ impl<D: DataSource> Presenter<D> {
                 }
             }
             Waiting::Files(view) => self.files_chosen(id, view, answer),
+            Waiting::SaveFile(view, source) => {
+                self.finish_android_export(view, source.is_none(), answer)
+            }
             Waiting::Export(_) => unreachable!("exports complete on their worker"),
             Waiting::FileDialog(waiting) => {
                 self.finish_file_dialog(id, waiting, super::file_dialog::Outcome::Cancelled)
@@ -1188,7 +1199,7 @@ impl<D: DataSource> Presenter<D> {
     /// reader belong to the process and survive reader recreation. A picker
     /// belongs to the activity, which answers it as it closes (`Requests.destroy`);
     /// a reader made again over the same activity leaves it up.
-    /// File pickers use the process-owned activity-result callback across recreation.
+    /// File import and export use the process-owned activity-result callback across recreation.
     /// A URL is answered by the main thread, even with the activity detached.
     pub(super) fn requests_reset(&mut self) {
         (self.requests.back, self.requests.back_epoch) = (None, None);
@@ -1204,6 +1215,7 @@ impl<D: DataSource> Presenter<D> {
                     Waiting::Open { .. }
                         | Waiting::Pick(_)
                         | Waiting::Files(_)
+                        | Waiting::SaveFile(..)
                         | Waiting::Export(_)
                         | Waiting::Auth { opened: true, .. }
                 )
@@ -1237,6 +1249,9 @@ impl<D: DataSource> Presenter<D> {
 
     fn drop_picks(&mut self, stale: impl Fn(ViewId) -> bool) {
         self.requests.waiting.retain(|_, waiting| {
+            if let Waiting::SaveFile(view, _) = waiting {
+                return !stale(*view);
+            }
             if let Waiting::FileDialog(waiting) = waiting {
                 return !waiting.view.is_some_and(&stale);
             }
@@ -1246,6 +1261,10 @@ impl<D: DataSource> Presenter<D> {
                 }
             }
             true
+        });
+        let waiting = &self.requests.waiting;
+        self.requests.queued.retain(|(id, request)| {
+            !matches!(request, Request::SaveFile(..)) || waiting.contains_key(id)
         });
         let picks: Vec<(u32, ViewId)> = (self.requests.waiting.iter())
             .filter_map(|(id, w)| match w {
@@ -1443,44 +1462,6 @@ impl<D: DataSource> Presenter<D> {
         {
             let id = self.request(Request::Share(share));
             self.requests.waiting.insert(id, Waiting::Share);
-        }
-    }
-
-    /// `showFile(path, title=)` (LLP 1069.012): Android shell `ACTION_VIEW` via
-    /// `Files`, desktop carrier viewer (Windows), or `unavailable` on Linux.
-    pub(super) fn show_file(&mut self, args: &[exact_plan::Value], source: Option<ViewId>) {
-        let req = exact_runner::show_file::ShowFile::from_args(args);
-        let (agent, shell) = (self.agent, self.requests.shell);
-        let available = shell || self.file_viewer.is_some();
-        let runner = self.host.runner_mut();
-        if let exact_runner::show_file::Arm::Present(show) =
-            exact_runner::show_file::arm(runner, req, source, agent, available)
-        {
-            if shell {
-                let id = self.request(Request::ShowFile(show));
-                self.requests.waiting.insert(id, Waiting::ShowFile);
-            } else if let Some(viewer) = self.file_viewer.take() {
-                let roots = self.host.app_roots();
-                let grants = self.host.grants();
-                let outcome = viewer(&show.path, &show.title, roots.as_ref(), &grants);
-                self.file_viewer = Some(viewer);
-                match outcome {
-                    Ok(()) => self.host.log("showFile: opened"),
-                    Err(reason) => self.host.log(format!("showFile: refused: {reason}")),
-                }
-            }
-        }
-    }
-
-    /// A capability this channel does not carry yet (notifications, the
-    /// pickers), after the runner refused it as unavailable: on a host with
-    /// a shell the journal says the channel exists and what is missing is
-    /// its request, so the refusal does not read as "this platform has none".
-    pub(super) fn not_carried(&mut self, what: &str, reason: &str) {
-        if self.requests.shell && reason == "unavailable" {
-            self.host.log(format!(
-                "{what}: the host's channel to the platform (LLP 1115.001 D5) does not carry it yet"
-            ));
         }
     }
 }

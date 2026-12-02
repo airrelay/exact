@@ -5,14 +5,17 @@ fn presenter() -> (Presenter<()>, std::sync::mpsc::Receiver<()>) {
     let plan = crate::test_plan(
         r#"component App
   state result = ""
+  state cancels = 0
   state files: Picked[] = []
   action changed(value: string)
     result = value
+  action cancelled
+    cancels = cancels + 1
   action imported(value: Picked[])
     files = value
   view
     column
-      input id="result" change=changed
+      input id="result" change=changed cancel=cancelled
       input id="files" type="file" multiple=true change=imported
 "#,
     );
@@ -233,6 +236,54 @@ fn export_keeps_the_file_opened_before_the_dialog() {
     std::fs::remove_file(source).unwrap();
     std::fs::remove_file(old).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn android_export_uses_the_reader_and_settles_its_captured_source_once() {
+    let (mut p, _) = presenter();
+    p.serve_requests();
+    let invoke = |p: &mut Presenter<()>| {
+        p.save_file(&[
+            Value::str("result"),
+            Value::Option(None),
+            Value::str("backup.txt"),
+            Value::str("résumé \u{1f600}"),
+        ]);
+    };
+    invoke(&mut p);
+    invoke(&mut p);
+    let words = p.take_requests().unwrap();
+    assert_eq!(words[0], 27);
+    assert_eq!(words[2] as usize, words.len() - 3);
+    assert_eq!(words[3], 1);
+    let id = words[1] as u32;
+    p.requests_reset();
+    assert!(
+        matches!(p.take_android_export(id), Some(Export::Text(text)) if text == "résumé \u{1f600}")
+    );
+    assert!(p.take_android_export(id).is_none());
+    assert!(p.answer_request(id, Some(r#"{"name":"backup (1).txt"}"#)));
+    assert!(!p.answer_request(id, None));
+    assert_eq!(
+        p.host.runner().slot("result").unwrap().as_str(),
+        Some("backup (1).txt")
+    );
+
+    invoke(&mut p);
+    let id = p.take_requests().unwrap()[1] as u32;
+    assert!(p.answer_request(
+        id,
+        Some(r#"{"error":"could not write the chosen document"}"#)
+    ));
+    assert_eq!(
+        p.host.runner().slot("result").unwrap().as_str(),
+        Some("backup (1).txt")
+    );
+    assert_eq!(p.host.runner().slot("cancels"), Some(&Value::Number(1.)));
+
+    invoke(&mut p);
+    p.picks_replaced();
+    assert!(p.take_requests().is_none());
 }
 
 // APFS refuses this name, so the selection is synthetic on a Mac.

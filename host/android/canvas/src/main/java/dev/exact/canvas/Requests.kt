@@ -114,6 +114,7 @@ internal class Requests(private val activity: ExactActivity) {
                     COPY -> copy(string(words, body).first)
                     SHARE -> share(id, words, body, i)
                     SHOW_FILE -> showFile(id, words, body)
+                    SAVE_FILE -> SaveFile.show(activity, id, string(words, body + 1).first, words[body] != 0)
                     BACK -> back(words[body] != 0)
                     PAD_INPUT -> padInput = words[body] != 0
                     // The second word, from D8 on: the hosted field the keyboard is for (0: one exact2 paints).
@@ -142,6 +143,10 @@ internal class Requests(private val activity: ExactActivity) {
                     // ActivityNotFoundException can include the full URL in its message.
                     Log.w(TAG, "openURL: ${e.javaClass.simpleName}")
                     Exact.answer(id, "failed")
+                    continue
+                }
+                if (kind == SAVE_FILE) {
+                    Exact.answer(id, SaveFile.refused("could not open the system save picker"))
                     continue
                 }
                 Log.w(TAG, "request $id kind $kind: $e")
@@ -356,6 +361,7 @@ internal class Requests(private val activity: ExactActivity) {
                 when (kind) {
                     OPEN -> Exact.answer(id, "failed")
                     FILES -> Exact.answer(id, "file picker: activity unavailable")
+                    SAVE_FILE -> Exact.answer(id, SaveFile.refused("activity unavailable"))
                     AUTH -> Exact.answer(id, "cancelled")
                     AUTH_END -> Auth.end(words[body])
                     MODULE -> Extensions.call(id, string(words, body).first, module)
@@ -430,6 +436,7 @@ internal class Requests(private val activity: ExactActivity) {
         const val ACTIVITY = 24
         const val VIDEO_PICTURE = 25
         const val SHOW_FILE = 26
+        const val SAVE_FILE = 27
         private fun pictureTarget(words: IntArray, at: Int) = MediaAllocation(words[at], words[at + 1], words[at + 2],
             (words[at + 3].toLong() and 0xffffffffL) or (words[at + 4].toLong() shl 32))
         /** How long after the activity is in front again a share sheet's choice is still waited for. */

@@ -6,8 +6,8 @@
 //! Android's staged copies belong to the import and are removed afterwards.
 //! Notifications have no centre here either: refused, or listed for the
 //! agent. On a host with a shell (Android) the platform has every one of
-//! these, and the channel to it (`requests.rs`, LLP 1115.001 D5) carries
-//! file inputs as cache copies; the remaining refusals name the missing request.
+//! these. The reader channel carries file inputs as cache copies and
+//! export as an Android create-document request (LLP 1115.001 D5).
 use super::*;
 use exact_runner::picker_support as support;
 use exact_runner::ControlValue;
@@ -504,11 +504,12 @@ impl<D: DataSource> Presenter<D> {
         use exact_runner::save_file::{arm, Arm, SaveFile};
         let request = SaveFile::from_args(args);
         let agent = self.agent || crate::picker::agent();
+        let android = self.has_shell() && !self.requests.file_dialogs;
         match arm(
             self.host.runner_mut(),
             request,
             agent,
-            self.requests.file_dialogs,
+            android || self.requests.file_dialogs,
         ) {
             Arm::Refused(reason, view) => {
                 self.not_carried("saveFile", &reason);
@@ -516,6 +517,7 @@ impl<D: DataSource> Presenter<D> {
                     self.deliver_picker(view, Event::Cancel);
                 }
             }
+            Arm::Present(save, view) if android => self.queue_android_export(save, view),
             Arm::Present(save, view) => {
                 let picker = exact_runner::file_pickers::Picker {
                     kind: exact_runner::file_pickers::Kind::Save,
@@ -583,16 +585,20 @@ impl<D: DataSource> Presenter<D> {
         copied: Result<(), String>,
     ) {
         match copied {
-            Ok(_) => {
-                self.host.log("saveFile: saved");
-                let name = exact_runner::save_file::chosen_name(&to.to_string_lossy()).to_owned();
-                self.deliver_picker(view, Event::Change(ControlValue::Text(name)));
-            }
+            Ok(_) => self.deliver_saved_name(
+                view,
+                exact_runner::save_file::chosen_name(&to.to_string_lossy()).to_owned(),
+            ),
             Err(e) => {
                 self.host.log(format!("saveFile: refused: {e}"));
                 self.deliver_picker(view, Event::Cancel);
             }
         }
+    }
+
+    pub(super) fn deliver_saved_name(&mut self, view: ViewId, name: String) {
+        self.host.log("saveFile: saved");
+        self.deliver_picker(view, Event::Change(ControlValue::Text(name)));
     }
 
     /// `showOpenFilePicker`, `showDirectoryPicker`, `showSaveFilePicker`

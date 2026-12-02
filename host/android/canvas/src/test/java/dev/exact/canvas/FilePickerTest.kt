@@ -79,6 +79,62 @@ class FilePickerTest {
         assertTrue(started.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
     }
 
+    @Test fun saveFileRequestShowsTheSystemPickerAndCancellationSettlesOnce() {
+        val activity = Robolectric.buildActivity(ExactActivity::class.java).get()
+        Exact.reader = WeakReference(activity)
+        Extensions.resumed()
+        Host.start()
+        // "a.txt" packed into the reader's UTF-8 words.
+        Requests(activity).perform(intArrayOf(27, 377, 4, 1, 5, 0x78742e61, 0x74))
+        val started = shadowOf(activity).nextStartedActivityForResult
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, started.intent.action)
+        assertTrue(started.intent.hasCategory(Intent.CATEGORY_OPENABLE))
+        assertEquals("text/plain", started.intent.type)
+        assertEquals("a.txt", started.intent.getStringExtra(Intent.EXTRA_TITLE))
+        Extensions.activityResult(started.requestCode, Activity.RESULT_CANCELED, null)
+        Extensions.activityResult(started.requestCode, Activity.RESULT_CANCELED, null)
+        assertEquals(listOf<String?>(null), Host.answers)
+    }
+
+    @Test fun saveFileTakesOnlyTheWritableDocumentResult() {
+        val document = Uri.parse("content://files/document/export")
+        val result = Intent().setData(document).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        assertEquals(document, SaveFile.chosen(Activity.RESULT_OK, result))
+        assertNull(SaveFile.chosen(Activity.RESULT_CANCELED, result))
+        assertNull(SaveFile.chosen(Activity.RESULT_OK, Intent().setData(document)))
+        assertNull(SaveFile.chosen(Activity.RESULT_OK, result.setData(Uri.parse("file:///tmp/export"))))
+    }
+
+    @Test fun saveFileWritesExactBytesAndReportsTheProviderName() {
+        val activity = Robolectric.buildActivity(Activity::class.java).get()
+        val output = File.createTempFile("exact-export", ".txt", activity.cacheDir)
+        val provider = object : android.content.ContentProvider() {
+            override fun onCreate() = true
+            override fun getType(uri: Uri) = "text/plain"
+            override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?) =
+                android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME))
+                    .apply { addRow(arrayOf("backup (1).txt")) }
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+                assertEquals("wt", mode)
+                return ParcelFileDescriptor.open(output, ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE)
+            }
+            override fun insert(uri: Uri, values: android.content.ContentValues?) = null
+            override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+            override fun update(uri: Uri, values: android.content.ContentValues?, selection: String?, args: Array<out String>?) = 0
+        }
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("export", provider)
+        try {
+            output.writeText("previous document content")
+            val bytes = "配置\u0000🗎".toByteArray(Charsets.UTF_8)
+            val name = SaveFile.write(activity.contentResolver, Uri.parse("content://export/document/receipt"),
+                "backup.txt", bytes.inputStream())
+            assertArrayEquals(bytes, output.readBytes())
+            assertEquals("backup (1).txt", name)
+        } finally {
+            output.delete()
+        }
+    }
+
     @Test @Config(sdk = [31]) fun backportedPhotoPickerSupportsMultipleSelection() {
         val intent = FilePicker.intent(listOf("image/*"), true, true)
         assertEquals(MediaStore.ACTION_PICK_IMAGES, intent.action)

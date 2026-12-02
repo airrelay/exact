@@ -1002,6 +1002,19 @@ internal object Exact {
         if (o != null) o.hand(OwnerReplies.Handed.Answer(id, answer)) else Native.answer(id, answer)
     }
 
+    /** Take the source on the host's thread and hand it to the export worker. */
+    fun takeSaveFile(id: Int, text: Boolean, ready: (java.io.InputStream?) -> Unit) {
+        val take = {
+            val source = if (text) Native.takeSaveFileBytes(id)?.inputStream()
+            else Native.takeSaveFileFd(id).takeIf { it >= 0 }?.let {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(android.os.ParcelFileDescriptor.adoptFd(it))
+            }
+            ready(source)
+        }
+        val o = owner
+        if (o != null) o.tell(take) else take()
+    }
+
     fun refuseModule(id: Int, error: String, message: String?) {
         val o = owner
         if (o != null) o.hand(OwnerReplies.Handed.Refused(id, error, message)) else Native.refuseModule(id, error, message)

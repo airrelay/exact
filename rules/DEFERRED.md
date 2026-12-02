@@ -1865,7 +1865,10 @@ reading. Nothing that isn't HTML is added by it.
   Android file inputs use the system Photo Picker or document picker and import
   copies, through LLP 1115.001 D5's existing request channel. This unblocks
   gallery attachments. Take waived by the scoped implementation request;
-  document handles and export remain unavailable on Android.
+  document handles remain unavailable on Android.
+  **AirRelay fork:** Android `saveFile` uses the system create-document picker
+  for configuration backups through the same reader and lifetime. It returns the
+  exported file's name after the write closes.
   **Expanded (Charlie, 2026-11-18, accepting LLP 1133.019.000 for build, for
   expo/exact#714 after his issue panels 9 and 11):** `photoChanges` in
   `@exact/photos` gives PhotoKit changes from an app-owned checkpoint under

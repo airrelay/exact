@@ -22,6 +22,8 @@ pub use byte_arrays::{bytes, utf8};
 mod frames;
 #[path = "jni_drop.rs"]
 mod jni_drop;
+#[path = "jni_export.rs"]
+mod jni_export;
 #[path = "jni_extensions.rs"]
 pub mod jni_extensions;
 #[path = "jni_keys.rs"]
@@ -129,6 +131,7 @@ macro_rules! canvas_jni {
 
             $crate::canvas_jni_extensions!();
             $crate::canvas_jni_keys!();
+            $crate::canvas_jni_export!();
 
             fn flag(b: bool) -> jboolean {
                 if b {
