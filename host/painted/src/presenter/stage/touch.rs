@@ -649,12 +649,21 @@ impl<D: DataSource> Presenter<D> {
         } else {
             nearest()
         };
+        let ms = if still { 0.0 } else { SETTLE_MS };
         if closes && target >= h - 0.5 {
             sheet.top = Glide::still(top);
             self.dismiss_sheet(modal, now);
+            // A Back handler can keep the sheet open while it asks for confirmation.
+            if let Some(sheet) = self.stage.sheets.iter_mut().find(|s| s.modal == modal) {
+                let from = sheet.top.at(now);
+                let rest = self.viewport.1 - sheet.heights[sheet.at];
+                if from != rest {
+                    sheet.top = Glide::new(from, rest, now, ms, Curve::Decelerate);
+                    self.dirty = true;
+                }
+            }
             return;
         }
-        let ms = if still { 0.0 } else { SETTLE_MS };
         sheet.top = Glide::new(top, target, now, ms, Curve::Decelerate);
         if let Some(i) = sheet
             .heights

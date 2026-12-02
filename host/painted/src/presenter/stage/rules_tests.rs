@@ -275,6 +275,44 @@ fn a_drivers_contact_drags_and_dismisses_a_sheet() {
     assert!(!has(&p, "route-info"), "the scrim dismissed it");
 }
 
+#[test]
+fn a_sheet_returns_to_its_detent_when_back_keeps_it_open() {
+    let source = APP.replace(
+        r#"            text "About" testId="info-body""#,
+        r##"            button id="back" press=stay height=40
+              text "Back"
+            if pressed == 1
+              button press=press testId="continue-editing" height=40
+                text "Continue editing"
+            text "About" testId="info-body""##,
+    );
+    let mut p = phone_source(&source);
+    tap(&mut p, "open-info");
+    after(&mut p, 1000.0);
+    let (_, frame) = p.top_sheet().unwrap();
+    let t = p.host().now();
+    let y = frame.1 + 10.0;
+    p.pointer_down(200., y, t).unwrap();
+    p.pointer_move(200., y + 10., t + 10.).unwrap();
+    p.pointer_move(200., y + 200., t + 50.).unwrap();
+    p.pointer_move(200., y + 400., t + 100.).unwrap();
+    p.pointer_up(200., y + 420., t + 110.).unwrap();
+    p.run_commands(|| ());
+    assert_eq!(
+        pressed(&p),
+        "1",
+        "the sheet asked its authored Back handler"
+    );
+    assert!(p.stage_moving(), "the kept sheet returns from the drag");
+    after(&mut p, SETTLE_MS + 1.0);
+    let (_, rest) = p.top_sheet().unwrap();
+    assert!(near(rest.1, frame.1), "{rest:?} {frame:?}");
+    tap(&mut p, "continue-editing");
+    assert_eq!(pressed(&p), "2", "the confirmation action is reachable");
+    let (_, resumed) = p.top_sheet().unwrap();
+    assert!(near(resumed.1, frame.1), "{resumed:?} {frame:?}");
+}
+
 /// A sheet's kept drawing holds the text of a field the shell hosts: the
 /// shell's own view goes with its node, and the field's text slides out
 /// with the sheet.
