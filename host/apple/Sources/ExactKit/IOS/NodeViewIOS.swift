@@ -448,13 +448,13 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         // A control with its own outline: none supplies its own focus appearance.
         let fill = (presenter?.root.subviews.first as? NodeView)?.outlineNone == true
         let focusBounds = clipsToBounds ? bounds.insetBy(dx: 2, dy: 2) : bounds.insetBy(dx: -10, dy: -5)
-        ring.path = fill ? roundedPath(in: bounds, inset: 0)
+        ring.path = fill ? roundedPath(in: bounds, inset: 0).cgPath
             : UIBezierPath(roundedRect: focusBounds, cornerRadius: 12).cgPath
         ring.fillColor = fill ? UIColor.white.withAlphaComponent(0.20).cgColor : nil
         ring.strokeColor = fill ? nil : UIColor.systemBlue.cgColor
         ring.lineWidth = fill ? 0 : 4
         #else
-        ring.path = roundedPath(in: bounds.insetBy(dx: 1.5, dy: 1.5), inset: 1.5)
+        ring.path = roundedPath(in: bounds.insetBy(dx: 1.5, dy: 1.5), inset: 1.5).cgPath
         ring.fillColor = nil
         ring.strokeColor = tintColor.cgColor
         ring.lineWidth = 3
