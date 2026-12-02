@@ -224,6 +224,10 @@ A part on another native control, or (for `:active`, `:hover` and
 row beside the same paint's `-exact-press-` row is `lower-state-press-paint`.
 The node's block wins over its class's, row by row.
 
+On tvOS, `outline="none"` on the document root switches the remote focus
+indicator to a highlight inside the control. Set `outline="none"` on a control
+that draws its own focus state to suppress the host indicator there.
+
 A width media block (`@media`, LLP 1048.003 D3) overrides static style rows at
 breakpoints of the viewport's width (the window's, as `exactViewport().width`), inside a `style` declaration or under a view
 element before its children (never nested, and never inside a `:state` part):

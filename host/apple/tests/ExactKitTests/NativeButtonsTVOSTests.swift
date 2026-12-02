@@ -5,6 +5,30 @@ import XCTest
 @testable import ExactKit
 
 final class NativeButtonsTVOSTests: XCTestCase {
+    func testAuthoredRemoteFocusUsesAnInsetHighlightAndHonorsControlOptOut() throws {
+        let p = Presenter()
+        p.apply(wireBatch([
+            ["op": "create", "id": 1, "kind": "view", "props": [:], "style": [:]],
+            ["op": "create", "id": 2, "kind": "view", "props": [:], "handlers": ["press"], "style": [:]],
+            ["op": "frame", "id": 2, "x": 40, "y": 40, "w": 120, "h": 40],
+            ["op": "children", "id": 1, "ids": [2]], ["op": "roots", "ids": [1]],
+        ]))
+        let root = try XCTUnwrap(p.views[1]), control = try XCTUnwrap(p.views[2])
+        control.showFocusRing(true)
+        XCTAssertEqual(control.focusRing?.strokeColor, UIColor.systemBlue.cgColor)
+
+        root.applyStyle(["outline_style": .string("none")])
+        control.showFocusRing(true)
+        let highlight = try XCTUnwrap(control.focusRing)
+        XCTAssertNil(highlight.strokeColor)
+        XCTAssertGreaterThan(try XCTUnwrap(highlight.fillColor).alpha, 0)
+        XCTAssertEqual(highlight.path?.boundingBoxOfPath, control.bounds)
+
+        control.applyStyle(["outline_style": .string("none")])
+        control.showFocusRing(true)
+        XCTAssertNil(control.focusRing)
+    }
+
     func testNativeFocusOwnerRestoresReplacementAndDoesNotMakeAScrollerAStop() throws {
         let p = Presenter()
         var face = ButtonFace(); face.title = "Focus"

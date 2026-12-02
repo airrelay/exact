@@ -3,16 +3,10 @@
 import UIKit
 
 extension NodeView {
-    /// CSS `outline-style: none` (LLP 1104 D6): Exact's ring stays off a
-    /// focused button, pressable or `tabindex` box, whose author draws the
-    /// focus another way. tvOS keeps its ring, which is how the remote's
-    /// focus shows.
+    /// CSS `outline-style: none` (LLP 1104 D6): the author draws focus
+    /// on this control without the host's indicator.
     var outlineNone: Bool {
-        #if os(tvOS)
-        false
-        #else
         style["outline_style"]?.string == "none"
-        #endif
     }
     /// UIKit's field for an `input`.
     func makeField() {

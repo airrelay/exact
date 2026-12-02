@@ -444,17 +444,18 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         guard shown, !isNativeTextControl, !outlineNone else { focusRing?.removeFromSuperlayer(); focusRing = nil; return }
         let ring = focusRing ?? CAShapeLayer()
         #if os(tvOS)
-        // Across a room the ring stands clear of the content: outside the box, padded and rounded.
-        ring.path = UIBezierPath(roundedRect: clipsToBounds ? bounds.insetBy(dx: 2, dy: 2) : bounds.insetBy(dx: -10, dy: -5), cornerRadius: 12).cgPath
+        // A document with no outline uses a fill within each control's bounds.
+        // A control with its own outline: none supplies its own focus appearance.
+        let fill = (presenter?.root.subviews.first as? NodeView)?.outlineNone == true
+        let focusBounds = clipsToBounds ? bounds.insetBy(dx: 2, dy: 2) : bounds.insetBy(dx: -10, dy: -5)
+        ring.path = fill ? roundedPath(in: bounds, inset: 0)
+            : UIBezierPath(roundedRect: focusBounds, cornerRadius: 12).cgPath
+        ring.fillColor = fill ? UIColor.white.withAlphaComponent(0.20).cgColor : nil
+        ring.strokeColor = fill ? nil : UIColor.systemBlue.cgColor
+        ring.lineWidth = fill ? 0 : 4
         #else
-        ring.path = roundedPath(in: bounds.insetBy(dx: 1.5, dy: 1.5), inset: 1.5).cgPath
-        #endif
+        ring.path = roundedPath(in: bounds.insetBy(dx: 1.5, dy: 1.5), inset: 1.5)
         ring.fillColor = nil
-        #if os(tvOS)
-        // tvOS tints white; the ring must read across a room.
-        ring.strokeColor = UIColor.systemBlue.cgColor
-        ring.lineWidth = 4
-        #else
         ring.strokeColor = tintColor.cgColor
         ring.lineWidth = 3
         #endif
