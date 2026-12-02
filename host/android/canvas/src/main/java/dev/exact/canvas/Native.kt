@@ -347,6 +347,10 @@ object Native {
     /** The answer to request [id] (the share sheet's: `shared` or `dismissed`, or why it could not be shown), or null
      * when it was cancelled. On the host's thread. */
     @JvmStatic external fun answer(id: Int, answer: String?)
+    /** An Android export's UTF-8 source, taken once on the host's thread. */
+    @JvmStatic external fun takeSaveFileBytes(id: Int): ByteArray?
+    /** An Android export's open source file, transferred to this reader. */
+    @JvmStatic external fun takeSaveFileFd(id: Int): Int
     @JvmStatic external fun refuseModule(id: Int, error: String, message: String?)
     /** A topic an extension announced ([ExtensionContext.changed]): its readers are asked again. On the host's thread. */
     @JvmStatic external fun changed(topic: String)

@@ -6562,6 +6562,12 @@ them; under the agent they remain held pickers. Open and Save offer the
 `file_handlers` types, as the table above says. File inputs copy the
 chosen files into `app:/tmp/picked/` and leave the originals in place.
 
+On Android, `saveFile` opens the system's create-document picker for a file
+with an `fs.read` grant or a UTF-8 `text=` value. Its `change` gives the
+document's name after the write closes. Dismissal or a failed export sends
+`cancel`. The system picks the initial directory and may adjust the name to
+avoid a duplicate. [Android storage access framework](https://developer.android.com/training/data-storage/shared/documents-files#create-file)
+
 **A message in the Mac panel.** All three document pickers accept a string,
 for example `showDirectoryPicker("folder", apple.message=t("choose-project"))`.
 macOS shows it above the file list. The iOS document picker has no message

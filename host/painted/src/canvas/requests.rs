@@ -179,6 +179,18 @@ impl<D: DataSource + Default> CanvasHost<D> {
         self.p.answer_request(id, answer);
     }
 
+    /// Take an Android export's text after the user chose its destination.
+    #[cfg(target_os = "android")]
+    pub fn take_save_file_bytes(&mut self, id: u32) -> Option<Vec<u8>> {
+        self.p.take_android_export_bytes(id)
+    }
+
+    /// Transfer ownership of an Android export's already opened source file.
+    #[cfg(target_os = "android")]
+    pub fn take_save_file_fd(&mut self, id: u32) -> Option<std::os::fd::RawFd> {
+        self.p.take_android_export_fd(id)
+    }
+
     /// The reader refused a module call.
     pub fn refuse_module(&mut self, id: u32, error: &str, message: Option<&str>) {
         self.p.refuse_module(id, error, message);

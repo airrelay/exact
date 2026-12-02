@@ -1,5 +1,5 @@
-//! Desktop file dialogs, handed to the window without borrowing the presenter
-//! across a native modal loop (LLP 1173 D1–D2).
+//! Platform file dialogs and the opened source for a file export
+//! (LLP 1069.010 D3, LLP 1173 D1–D2).
 use super::*;
 use exact_runner::file_pickers::{Kind, Picker};
 use exact_runner::save_file::SaveFile;
@@ -216,6 +216,137 @@ impl Export {
 pub(super) type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(u32, PathBuf, Result<(), String>)>>>;
 
 impl<D: DataSource> Presenter<D> {
+    pub(super) fn queue_android_export(&mut self, save: SaveFile, view: ViewId) {
+        if self
+            .requests
+            .waiting
+            .values()
+            .any(|waiting| matches!(waiting, requests::Waiting::SaveFile(v, _) if *v == view))
+        {
+            self.host.log(format!("picker: {view} is already open"));
+            return;
+        }
+        // Keep the opened file when the path changes while DocumentsUI is open.
+        let source = match Export::open(&save.from, save.text.as_deref()) {
+            Ok(source) => source,
+            Err(reason) => {
+                self.host.log(format!("saveFile: refused: {reason}"));
+                self.deliver_picker(view, Event::Cancel);
+                return;
+            }
+        };
+        let id = self.request(Request::SaveFile(
+            save.suggested_name,
+            matches!(source, Export::Text(_)),
+        ));
+        self.requests
+            .waiting
+            .insert(id, requests::Waiting::SaveFile(view, Some(source)));
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(super) fn take_android_export(&mut self, id: u32) -> Option<Export> {
+        let requests::Waiting::SaveFile(view, source) = self.requests.waiting.get_mut(&id)? else {
+            return None;
+        };
+        self.host.kernel().node(*view)?;
+        source.take()
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn take_android_export_bytes(&mut self, id: u32) -> Option<Vec<u8>> {
+        match self.take_android_export(id)? {
+            Export::Text(text) => Some(text.into_bytes()),
+            Export::File(_) => None,
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn take_android_export_fd(&mut self, id: u32) -> Option<std::os::fd::RawFd> {
+        use std::os::fd::IntoRawFd;
+        match self.take_android_export(id)? {
+            Export::File(file) => Some(file.into_raw_fd()),
+            Export::Text(_) => None,
+        }
+    }
+
+    pub(super) fn finish_android_export(
+        &mut self,
+        view: ViewId,
+        taken: bool,
+        answer: Option<&str>,
+    ) {
+        if self.host.kernel().node(view).is_none() {
+            return;
+        }
+        let reply = answer.and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok());
+        if let Some(name) = reply
+            .as_ref()
+            .and_then(|value| value["name"].as_str())
+            .filter(|name| {
+                taken
+                    && !name.trim().is_empty()
+                    && !matches!(*name, "." | "..")
+                    && !name
+                        .chars()
+                        .any(|c| matches!(c, '/' | '\\') || c.is_control())
+            })
+        {
+            self.deliver_saved_name(view, name.to_owned());
+        } else {
+            if answer.is_some() {
+                let reason = reply
+                    .as_ref()
+                    .and_then(|reply| reply["error"].as_str())
+                    .unwrap_or("invalid document result");
+                self.host.log(format!("saveFile: refused: {reason}"));
+            } else {
+                self.host.log("saveFile: cancelled");
+            }
+            self.deliver_picker(view, Event::Cancel);
+        }
+    }
+
+    /// `showFile(path, title=)` (LLP 1069.012): Android shell `ACTION_VIEW` via
+    /// `Files`, desktop carrier viewer (Windows), or `unavailable` on Linux.
+    pub(super) fn show_file(&mut self, args: &[exact_plan::Value], source: Option<ViewId>) {
+        let req = exact_runner::show_file::ShowFile::from_args(args);
+        let (agent, shell) = (self.agent, self.has_shell());
+        let available = shell || self.file_viewer.is_some();
+        let runner = self.host.runner_mut();
+        if let exact_runner::show_file::Arm::Present(show) =
+            exact_runner::show_file::arm(runner, req, source, agent, available)
+        {
+            if shell {
+                let id = self.request(Request::ShowFile(show));
+                self.requests
+                    .waiting
+                    .insert(id, requests::Waiting::ShowFile);
+            } else if let Some(viewer) = self.file_viewer.take() {
+                let roots = self.host.app_roots();
+                let grants = self.host.grants();
+                let outcome = viewer(&show.path, &show.title, roots.as_ref(), &grants);
+                self.file_viewer = Some(viewer);
+                match outcome {
+                    Ok(()) => self.host.log("showFile: opened"),
+                    Err(reason) => self.host.log(format!("showFile: refused: {reason}")),
+                }
+            }
+        }
+    }
+
+    /// A capability this channel does not carry yet (notifications, the
+    /// pickers), after the runner refused it as unavailable: on a host with
+    /// a shell the journal says the channel exists and what is missing is
+    /// its request, so the refusal does not read as "this platform has none".
+    pub(super) fn not_carried(&mut self, what: &str, reason: &str) {
+        if self.has_shell() && reason == "unavailable" {
+            self.host.log(format!(
+                "{what}: the host's channel to the platform (LLP 1115.001 D5) does not carry it yet"
+            ));
+        }
+    }
+
     /// The window has file dialogs. Headless hosts leave them unavailable.
     pub fn serve_file_dialogs(&mut self) {
         self.requests.file_dialogs = true;

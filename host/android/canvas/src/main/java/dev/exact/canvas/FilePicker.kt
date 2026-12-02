@@ -176,14 +176,17 @@ internal object FilePicker {
 
     private fun failure(e: Exception) = "file picker: ${e.message ?: e.javaClass.simpleName}"
 
-    fun displayName(resolver: ContentResolver, uri: Uri, index: Int): String {
+    fun displayName(resolver: ContentResolver, uri: Uri, index: Int): String =
+        displayName(resolver, uri, "file-$index")
+
+    fun displayName(resolver: ContentResolver, uri: Uri, fallback: String): String {
         val supplied = try {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
             }
         } catch (_: Exception) { null }
         return supplied?.substringAfterLast('/')?.substringAfterLast('\\')?.replace("\u0000", "")
-            ?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "file-$index"
+            ?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: fallback
     }
 }
 
