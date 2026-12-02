@@ -138,6 +138,20 @@ extension ScrollView {
 }
 
 extension Presenter {
+    /// An authored `focus(id)` on tvOS also moves the Siri Remote's native focus.
+    func focusRemoteControl(_ target: NodeView) -> Bool {
+        let owner = target.remoteFocusOwner
+        guard let root = session?.view, let window = root.window,
+              owner.window === window, owner.isDescendant(of: root), owner.canBecomeFocused,
+              let system = UIFocusSystem.focusSystem(for: root) else { return false }
+        if system.focusedItem === owner { return true }
+        requestedRemoteFocus = owner
+        defer { requestedRemoteFocus = nil }
+        system.requestFocusUpdate(to: root)
+        system.updateFocusIfNeeded()
+        return system.focusedItem === owner
+    }
+
     /// The shown, focusable node with the `testId` that last held the focus.
     var focusReturn: UIView? {
         guard let key = focusKey else { return nil }
@@ -150,6 +164,7 @@ extension ExactView {
     /// focus engine asks where focus belongs: the replacement with the same
     /// `testId`, rather than whatever the engine would pick.
     override public var preferredFocusEnvironments: [any UIFocusEnvironment] {
+        if let target = session.presenter.requestedRemoteFocus { return [target] }
         if let node = session.presenter.focusReturn { return [node] }
         return super.preferredFocusEnvironments
     }

@@ -190,6 +190,7 @@ package final class Presenter {
     lazy var playPauseKey = PlayPauseKey(presenter: self)
     /// The `testId` of the node that last held the remote's focus.
     var focusKey: String?
+    weak var requestedRemoteFocus: UIView?
     #endif
     lazy package var modals: any ModalHosting = NavigationLink.makeModals?(self) ?? NoModals()
     package lazy var owners = OwnerBlocks(self)
@@ -621,6 +622,9 @@ package final class Presenter {
             session?.log("focus \"\(name)\" refused: hidden ancestor")
             return
         }
+        #if os(tvOS)
+        if textEditor == nil, projectedGrip == nil, focusRemoteControl(target) { return }
+        #endif
         #if os(iOS)
         target.headerSearch?.keepEditing()
         #endif
