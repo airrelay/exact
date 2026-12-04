@@ -96,6 +96,15 @@ class FilePickerTest {
         assertEquals(listOf<String?>(null), Host.answers)
     }
 
+    @Test fun savesWithExplicitUnknownSuffixKeepTheSuggestedName() {
+        val yaml = SaveFile.intent("Profile.airroute.yaml", text = true)
+        assertEquals("Profile.airroute.yaml", yaml.getStringExtra(Intent.EXTRA_TITLE))
+        assertEquals(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension("yaml")
+            ?: "application/octet-stream", yaml.type)
+        assertEquals("application/octet-stream", SaveFile.intent("profile.exact-unknown-suffix", text = true).type)
+        assertEquals("text/plain", SaveFile.intent("Report", text = true).type)
+    }
+
     @Test fun saveFileTakesOnlyTheWritableDocumentResult() {
         val document = Uri.parse("content://files/document/export")
         val result = Intent().setData(document).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)

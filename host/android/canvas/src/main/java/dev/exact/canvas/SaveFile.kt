@@ -21,7 +21,8 @@ internal object SaveFile {
         addCategory(Intent.CATEGORY_OPENABLE)
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-            ?: if (text) "text/plain" else "application/octet-stream"
+            // A provider can append its MIME's default suffix when it does not know the suggested one.
+            ?: if (text && extension.isEmpty()) "text/plain" else "application/octet-stream"
         putExtra(Intent.EXTRA_TITLE, name)
     }
 
