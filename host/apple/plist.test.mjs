@@ -30,6 +30,20 @@ test('the kinds kept out of search are an Info.plist key on iOS and the Mac, wid
   assert.match(appleMetadataProblem('host.ios.infoPlist.ExactSearchHiddenKinds: not a known key'), /Exact writes this key itself/);
 });
 
+test('tvOS background grants add the refresh carrier without processing', () => {
+  const app = { id: 'dev.exact.wake', displayName: 'Wake', name: 'wake', manifest: {} };
+  const reach = {
+    backgroundModes: ['fetch', 'processing'],
+    tasks: ['refresh', 'processing.network', 'processing.network-power'],
+  };
+  const tv = flat(infoPlist(app, false, { reach, tv: true }));
+  assert.match(tv, /<key>UIBackgroundModes<\/key><array><string>fetch<\/string><\/array>/);
+  assert.match(tv, /<key>BGTaskSchedulerPermittedIdentifiers<\/key><array><string>dev.exact.wake.refresh<\/string><\/array>/);
+  assert.doesNotMatch(tv, /processing/);
+  assert.match(flat(infoPlist(app, false, { reach })), /dev.exact.wake.processing.network/);
+  assert.doesNotMatch(infoPlist(app, false, { tv: true }), /BGTaskSchedulerPermittedIdentifiers/);
+});
+
 test('the iOS playback cover names the bundled asset', () => {
   const app = { id: 'dev.exact.radio', displayName: 'Radio', name: 'radio', manifest: { media_session: { default_artwork: 'assets/cover.png' } } };
   assert.match(flat(infoPlist(app)), /<key>ExactDefaultMediaArtwork<\/key><string>assets\/cover.png<\/string>/);

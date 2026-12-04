@@ -416,7 +416,7 @@ export const infoPlist = (app, device = false, { executable = appleExecutableNam
     ...(activityEntries(app).length ? { NSSupportsLiveActivities: true, ...(activityEntries(app).some(e => e.frequent === true) ? { NSSupportsLiveActivitiesFrequentUpdates: true } : {}) } : {}) });
   Object.assign(dict, transportSecurity(ios, localNetworking(ios, reach), { web: !tv }));
   if (ios.localNetworking) dict.NSLocalNetworkUsageDescription = typeof ios.localNetworking === 'string' ? ios.localNetworking : 'Connects to your dev server on the local network.';
-  Object.assign(dict, backgroundKeys(ios, reach, id, tv || clip), nfcKeys(ios, tv), startLocation(app), declaredOrigin(app));
+  Object.assign(dict, backgroundKeys(ios, reach, id, clip, { tv }), nfcKeys(ios, tv), startLocation(app), declaredOrigin(app));
   // The schemes `canOpenURL` may ask about; iOS answers false for any other (`UIApplication.canOpenURL(_:)`)
   if (ios.queriesSchemes?.length) dict.LSApplicationQueriesSchemes = ios.queriesSchemes;
   if (!tv && !clip) Object.assign(dict, alternativeNames(ios), adAttributionKeys(ios, tv, clip));

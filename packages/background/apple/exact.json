@@ -4,6 +4,7 @@
   "platform": "apple",
   "targets": [
     "ios",
+    "tvos",
     "macos"
   ],
   "shapes": {},

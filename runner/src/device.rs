@@ -525,8 +525,8 @@ pub const DEVICES: &[Device] = &[
     // line names a purpose. The WICG specifications name the first two
     // (the Permissions Registry lists none of the three). The host keeps
     // one refresh identifier and two processing ones, by constraints (D8);
-    // a `sync` waiting asks for both kinds. tvOS's refresh is later (D17):
-    // its build writes none.
+    // a `sync` waiting asks for both kinds. tvOS publishes only the refresh
+    // identifier, which carries both kinds when processing is unavailable.
     Device {
         name: "background-sync",
         sandbox: Some(sandbox::NONE),

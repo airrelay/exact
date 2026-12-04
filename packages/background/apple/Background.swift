@@ -20,7 +20,7 @@
 import ExactPackage
 import Foundation
 import Network
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #endif
 
@@ -114,7 +114,7 @@ public final class BackgroundModule: NSObject, ExactPackage {
     private var denied: Bool { status()["state"] as? String == "denied" }
 
     private func status() -> [String: Any] {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         let refresh = UIApplication.shared.backgroundRefreshStatus
         let word = refresh == .available ? "available" : refresh == .denied ? "denied" : "restricted"
         let apple: [String: Any] = ["backgroundRefreshStatus": word, "lowPowerMode": ProcessInfo.processInfo.isLowPowerModeEnabled]
@@ -153,7 +153,7 @@ public final class BackgroundModule: NSObject, ExactPackage {
     private func ask() {
         guard !context.agent else { return }
         let wakes = context.wakes
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         let now = now()
         let waiting = (tags["sync"] ?? [:]).filter { raised["sync " + $0.key] == nil }
         if let soonest = waiting.values.map({ $0.notBefore ?? 0 }).min() {

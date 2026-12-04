@@ -179,15 +179,17 @@ export const updateActivation = (app) => ({ ...(app.manifest.deploy?.activate ? 
 /** The iOS rows for background work (LLP 1133.017 D14): `UIBackgroundModes`, the manifest's
  * `host.ios.backgroundModes` with the modes the grant lines derive (`reach.backgroundModes`), and
  * `BGTaskSchedulerPermittedIdentifiers`, the identifiers they permit after the bundle id `id`. `fetch` and `processing` come only from a grant line, so a mode has one way to be declared. `only`: the
- * manifest's modes alone, for tvOS, whose refresh is later (D17), and an App Clip, which has no background tasks. */
-export function backgroundKeys(ios, reach, id, only) {
+ * manifest's modes alone for an App Clip, which has no background tasks. A tvOS App gets the refresh carrier only. */
+export function backgroundKeys(ios, reach, id, only, { tv = false } = {}) {
   const declared = ios.backgroundModes ?? [];
   if (declared.includes('bluetooth-central')) throw new Error('host.ios.backgroundModes: bluetooth-central comes from `device.bluetooth-background` beside `device.bluetooth purpose.<key>`, not the manifest');
   if (declared.includes('voip')) throw new Error('host.ios.backgroundModes: voip comes from `device.calls purpose.<key>` beside `device.microphone purpose.<key>`, not the manifest');
   const derived = declared.filter((mode) => mode === 'fetch' || mode === 'processing');
   if (derived.length) throw new Error(`host.ios.backgroundModes: ${derived.join(' and ')} comes from a grant line (device.background-sync, device.periodic-background-sync; LLP 1133.017 D14), not the manifest`);
-  const modes = [...new Set([...declared, ...(only ? [] : reach?.backgroundModes ?? [])])];
-  const tasks = only ? [] : (reach?.tasks ?? []).map((task) => `${id}.${task}`);
+  const eligibleModes = (reach?.backgroundModes ?? []).filter(mode => !tv || mode === 'fetch');
+  const eligibleTasks = (reach?.tasks ?? []).filter(task => !tv || task === 'refresh');
+  const modes = [...new Set([...declared, ...(only ? [] : eligibleModes)])];
+  const tasks = only ? [] : eligibleTasks.map((task) => `${id}.${task}`);
   return { ...(modes.length ? { UIBackgroundModes: modes } : {}), ...(tasks.length ? { BGTaskSchedulerPermittedIdentifiers: tasks } : {}) };
 }
 
