@@ -9,10 +9,8 @@
 //   backoff (`setInitialDelay`).
 // - A `periodicsync` is a `PeriodicWorkRequest` unique by tag, its interval `minInterval` and its flex 5 minutes, so
 //   the floor holds (D12's `flexInterval`).
-// - When WorkManager runs [BackgroundWorker], the live session's module raises the tag's event and the worker returns
-//   once its invocation ended. With no session in the process (the app's activity gone) the worker retries a `sync`
-//   at WorkManager's backoff and skips a `periodicsync`: the worker boots no session yet (§14 stage 3), and a `sync`
-//   still fires at the next launch.
+// - When WorkManager runs [BackgroundWorker], the module raises the tag's event and the worker returns once its
+//   invocation ends. A cold process boots a headless session using the app's installed plan (§14 stage 3).
 // - The status is `denied` while `ActivityManager.isBackgroundRestricted()` is true (D14), with the standby bucket.
 package exact.background
 
@@ -40,6 +38,7 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BackgroundModule(context: ExtensionContext) : ExactExtension(context) {
     companion object {
@@ -279,11 +278,28 @@ class BackgroundWorker(context: Context, params: WorkerParameters) : Worker(cont
     override fun doWork(): Result {
         val kind = inputData.getString("kind") ?: return Result.failure()
         val tag = inputData.getString("tag") ?: return Result.failure()
-        val module = BackgroundModule.live?.get() ?: return if (kind == "sync") Result.retry() else Result.success()
         val ended = CountDownLatch(1)
-        var completed = false
-        module.ran(kind, tag) { ok -> completed = ok; ended.countDown() }
-        if (!ended.await(9, TimeUnit.MINUTES)) return Result.retry()
-        return if (completed || kind == "periodicsync") Result.success() else Result.retry()
+        val waiting = AtomicBoolean(true)
+        val active = { waiting.get() && !isStopped }
+        var outcome = Result.retry()
+        ExtensionContext.session(applicationContext, active) { ready ->
+            val module = if (ready && active()) BackgroundModule.live?.get() else null
+            if (module == null) {
+                ended.countDown()
+                return@session
+            }
+            module.ran(kind, tag) { completed ->
+                if (completed || kind == "periodicsync") outcome = Result.success()
+                ended.countDown()
+            }
+        }
+        return try {
+            if (ended.await(9, TimeUnit.MINUTES)) outcome else Result.retry()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
+        } finally {
+            waiting.set(false)
+        }
     }
 }
