@@ -7,7 +7,8 @@ use windows_sys::Win32::{
     Graphics::{
         Dwm::{
             DwmDefWindowProc, DwmExtendFrameIntoClientArea, DwmGetWindowAttribute,
-            DwmSetWindowAttribute, DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+            DwmSetWindowAttribute, DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_CAPTION_COLOR,
+            DWMWA_TEXT_COLOR,
         },
         Gdi::{
             GetMonitorInfoW, MapWindowPoints, MonitorFromRect, MONITORINFO,
