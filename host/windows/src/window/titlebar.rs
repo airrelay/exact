@@ -7,7 +7,7 @@ use windows_sys::Win32::{
     Graphics::{
         Dwm::{
             DwmDefWindowProc, DwmExtendFrameIntoClientArea, DwmGetWindowAttribute,
-            DWMWA_CAPTION_BUTTON_BOUNDS,
+            DwmSetWindowAttribute, DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
         },
         Gdi::{
             GetMonitorInfoW, MapWindowPoints, MonitorFromRect, MONITORINFO,
@@ -41,6 +41,7 @@ pub(super) struct TitleBar {
     frame: Rc<Frame>,
     cutout: Rc<dyn Fn() -> Option<[i32; 4]>>,
     generation: Cell<Option<u64>>,
+    caption_colors: Cell<Option<(u32, u32)>>,
 }
 
 struct Frame {
@@ -146,6 +147,7 @@ impl TitleBar {
             frame,
             cutout: Rc::new(move || source.unpainted()),
             generation: Cell::new(None),
+            caption_colors: Cell::new(None),
         };
         unsafe {
             let data = Rc::into_raw(bar.frame.clone());
@@ -199,6 +201,38 @@ impl TitleBar {
             }
         }
         Ok(changed_frame || changed_area)
+    }
+
+    pub(super) fn match_caption_surface(&self, window: &Window, background: [u8; 4], dark: bool) {
+        let palette = self.frame.enabled.get().then(|| {
+            let [red, green, blue, _] = background;
+            let background = u32::from_le_bytes([red, green, blue, 0]);
+            let foreground = if dark { 0x00ff_ffff } else { 0 };
+            (background, foreground)
+        });
+        if self.caption_colors.replace(palette) == palette {
+            return;
+        }
+        let Some(hwnd) = hwnd(window) else {
+            return;
+        };
+        // The renderers leave a cutout for DWM. Paint its backing with the page
+        // color and let Windows keep drawing the native caption controls.
+        let (background, foreground) = palette.unwrap_or((u32::MAX, u32::MAX));
+        for (attribute, color) in [
+            (DWMWA_CAPTION_COLOR, background),
+            (DWMWA_TEXT_COLOR, foreground),
+        ] {
+            // Before Windows 11 these attributes are unsupported.
+            unsafe {
+                DwmSetWindowAttribute(
+                    hwnd,
+                    attribute as u32,
+                    (&color as *const u32).cast(),
+                    size_of::<u32>() as u32,
+                );
+            }
+        }
     }
 
     pub(super) fn clear_gdi(&self, pixels: &mut [u32], width: usize) {

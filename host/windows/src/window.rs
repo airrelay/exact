@@ -555,6 +555,10 @@ impl<D: DataSource + Default + 'static> App<D> {
         if titlebar::refit_replacement(&self.titlebar, window, p, generation)? {
             return Ok(());
         }
+        if let Some(bar) = &self.titlebar {
+            let chrome = p.chrome();
+            bar.match_caption_surface(window, chrome.background, chrome.dark);
+        }
         let prepared_at = frame_started.elapsed().as_secs_f64() * 1000.;
         p.poll_images();
         drop(service_span);
