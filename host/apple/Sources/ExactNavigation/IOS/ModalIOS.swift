@@ -85,7 +85,14 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
     private var detentValue: String?, cornerRadius: CGFloat?, grabberValue: String?
     #if !os(tvOS)
     private var observedMaximum: CGFloat?
-    private var lastTerminalSync: (CGFloat?, CGFloat?, UIUserInterfaceSizeClass, UIUserInterfaceSizeClass)?
+    private var lastFitSync: (CGFloat?, CGFloat?, CGFloat, UIUserInterfaceSizeClass, UIUserInterfaceSizeClass)?
+
+    private var nativeBarHeight: CGFloat {
+        guard let navigation = children.compactMap({ $0 as? UINavigationController }).first,
+              !navigation.isNavigationBarHidden, !navigation.navigationBar.isHidden
+        else { return 0 }
+        return navigation.navigationBar.bounds.height
+    }
     #endif
     /// The route's other sheet choices as last applied (LLP 1123 D7): the detent it holds the sheet at, its edge
     /// attachment in a compact height, whether it then takes its content's preferred width, and its scroll expansion.
@@ -129,10 +136,13 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
                         node: route,
                         owner: owner,
                         maximum: self.observedMaximum,
-                        observedMaximum: { [weak self] max in self?.observedMaximum = max }
+                        observedMaximum: { [weak self] max in self?.observedMaximum = max },
+                        above: { [weak self] in self?.nativeBarHeight ?? 0 }
                     )
                 }
-                let active = SheetDetents.activeSummary(for: route, on: sheet, maximum: self.observedMaximum)
+                let active = SheetDetents.activeSummary(
+                    for: route, on: sheet, maximum: self.observedMaximum, above: self.nativeBarHeight
+                )
                 activeCount = active.activeCount
                 if let held { SheetDetents.hold(sheet, at: held, node: route, owner: owner, active: active) }
                 sheet.largestUndimmedDetentIdentifier = SheetDetents.undimmed(next.undimmed, node: route, owner: owner, active: active)
@@ -164,7 +174,8 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
                     maximum: self.observedMaximum,
                     grabber: self.grabberValue,
                     scrollExpands: self.choices.scrollExpands,
-                    undimmed: self.choices.undimmed
+                    undimmed: self.choices.undimmed,
+                    above: self.nativeBarHeight
                 )
             }
             sheet.invalidateDetents()
@@ -176,12 +187,14 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
         #endif
     }
     #if !os(tvOS)
-    private func scheduleTerminalSyncIfNeeded() {
-        guard isSheet, let sheet = sheetPresentationController, SheetDetents.hasTerminalContent(detentValue) else { return }
+    private func scheduleFitSyncIfNeeded() {
+        guard isSheet, let sheet = sheetPresentationController,
+              (detentValue ?? "").split(separator: " ").contains("fit-content") else { return }
         let maxH = observedMaximum ?? sheet.containerView?.safeAreaLayoutGuide.layoutFrame.height
-        let key = (maxH, route?.fitContentHeight, traitCollection.horizontalSizeClass, traitCollection.verticalSizeClass)
-        if let prev = lastTerminalSync, prev.0 == key.0, prev.1 == key.1, prev.2 == key.2, prev.3 == key.3 { return }
-        lastTerminalSync = key
+        let key = (maxH, route?.fitContentHeight, nativeBarHeight,
+                   traitCollection.horizontalSizeClass, traitCollection.verticalSizeClass)
+        guard lastFitSync.map({ $0 == key }) != true else { return }
+        lastFitSync = key
         DispatchQueue.main.async { [weak self] in self?.contentChanged() }
     }
     #endif
@@ -250,7 +263,7 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
         paintSurface()
         registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (controller: ModalController, _: UITraitCollection) in
             controller.paintSurface()
-            controller.scheduleTerminalSyncIfNeeded()
+            controller.scheduleFitSyncIfNeeded()
         }
         let probe = UIView()
         probe.isHidden = true
@@ -313,7 +326,7 @@ final class ModalController: UIViewController, UIGestureRecognizerDelegate {
         // moves, where its routes end (`OwnerBlocks.block`)
         host?.presenter.owners.publish()
         #if !os(tvOS)
-        scheduleTerminalSyncIfNeeded()
+        scheduleFitSyncIfNeeded()
         #endif
     }
     #if os(iOS)
